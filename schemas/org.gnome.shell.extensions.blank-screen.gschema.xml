@@ -22,6 +22,13 @@
       <description>How long the curtain takes to fade in. Input is ignored until the fade completes, which is what keeps the triggering keystroke or click from dismissing the curtain immediately.</description>
     </key>
 
+    <key name="curtain-opacity" type="i">
+      <range min="10" max="100"/>
+      <default>100</default>
+      <summary>Curtain opacity as a percentage</summary>
+      <description>How opaque the curtain is. 100 is fully black; lower values dim the screen rather than covering it. The floor is deliberate — a curtain much fainter than that still swallows every event, and a screen that looks live but answers nothing reads as a wedged session rather than as a setting you got wrong. Dimming hides nothing, so it is a comfort setting rather than a privacy one.</description>
+    </key>
+
     <key name="motion-threshold" type="i">
       <range min="0" max="500"/>
       <default>12</default>

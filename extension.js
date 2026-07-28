@@ -10,33 +10,45 @@ import St from 'gi://St';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
+import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
+import * as Slider from 'resource:///org/gnome/shell/ui/slider.js';
 
 const INDICATOR_ROLE = 'blank-screen';
 const KEYBINDING = 'blank-screen';
 
+// Floor for the dim, in percent. A curtain much fainter than this still
+// swallows every event, and a screen that looks live but answers nothing reads
+// as a wedged session rather than as a setting you got wrong.
+const MIN_OPACITY = 10;
+
+function opacityFromPercent(percent) {
+    return Math.round(Math.max(percent, MIN_OPACITY) * 255 / 100);
+}
+
+function sliderFromPercent(percent) {
+    return (Math.max(percent, MIN_OPACITY) - MIN_OPACITY) / (100 - MIN_OPACITY);
+}
+
+function percentFromSlider(value) {
+    return Math.round(MIN_OPACITY + (value * (100 - MIN_OPACITY)));
+}
+
 const BlankIndicator = GObject.registerClass(
 class BlankIndicator extends PanelMenu.Button {
-    _init(onActivate) {
-        // third argument is dontCreateMenu... clicking raises the curtain
-        // directly rather than dropping a menu.
+    _init(settings, onActivate) {
+        // third argument is dontCreateMenu, so the base class doesn't wire a
+        // menu to a plain click... the menu below is attached by hand and lives
+        // on the secondary button, leaving a left click to raise the curtain.
         super._init(0.0, 'Blank Screen', true);
+
+        this._settings = settings;
+        this._onActivate = onActivate;
+        this._preview = null;
 
         this.add_child(new St.Icon({
             icon_name: 'view-conceal-symbolic',
             style_class: 'system-status-icon',
         }));
-
-        this.connect('button-press-event', () => {
-            onActivate();
-            return Clutter.EVENT_STOP;
-        });
-
-        this.connect('touch-event', (actor, event) => {
-            if (event.type() !== Clutter.EventType.TOUCH_BEGIN)
-                return Clutter.EVENT_PROPAGATE;
-            onActivate();
-            return Clutter.EVENT_STOP;
-        });
 
         this.connect('key-press-event', (actor, event) => {
             const symbol = event.get_key_symbol();
@@ -47,6 +59,121 @@ class BlankIndicator extends PanelMenu.Button {
             onActivate();
             return Clutter.EVENT_STOP;
         });
+
+        this._buildMenu();
+
+        this.connect('destroy', () => this._destroyPreview());
+    }
+
+    // The base class turns a button press into a menu toggle, in vfunc_event on
+    // 46 through 50 and through a click gesture on 51. Both are headed off
+    // here: this runs before the per-type signals, and stopping the event keeps
+    // the base handling from seeing it at all.
+    vfunc_event(event) {
+        const type = event.type();
+
+        if (type === Clutter.EventType.BUTTON_PRESS) {
+            if (event.get_button() === Clutter.BUTTON_SECONDARY)
+                this.menu.toggle();
+            else
+                this._onActivate();
+
+            return Clutter.EVENT_STOP;
+        }
+
+        if (type === Clutter.EventType.TOUCH_BEGIN) {
+            this._onActivate();
+            return Clutter.EVENT_STOP;
+        }
+
+        return Clutter.EVENT_PROPAGATE;
+    }
+
+    _buildMenu() {
+        this.setMenu(new PopupMenu.PopupMenu(this, 0.5, St.Side.TOP));
+
+        // 51 routes panel clicks through a gesture that setMenu() just enabled,
+        // which would open the menu on a left click. Clicks are ours to route.
+        this._clickGesture?.set_enabled(false);
+
+        const blankItem = new PopupMenu.PopupMenuItem('Blank now');
+        blankItem.connect('activate', () => this._onActivate());
+        this.menu.addMenuItem(blankItem);
+
+        this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+
+        const dimItem = new PopupMenu.PopupBaseMenuItem({activate: false});
+        dimItem.add_child(new St.Label({
+            text: 'Dim',
+            y_align: Clutter.ActorAlign.CENTER,
+        }));
+
+        this._slider = new Slider.Slider(
+            sliderFromPercent(this._settings.get_int('curtain-opacity')));
+        this._slider.x_expand = true;
+        dimItem.add_child(this._slider);
+        this.menu.addMenuItem(dimItem);
+
+        this._slider.connect('notify::value', () => {
+            const percent = percentFromSlider(this._slider.value);
+            if (percent !== this._settings.get_int('curtain-opacity'))
+                this._settings.set_int('curtain-opacity', percent);
+
+            this._showPreview(percent);
+        });
+
+        const pointerItem = new PopupMenu.PopupSwitchMenuItem(
+            'Hide pointer', this._settings.get_boolean('hide-pointer'));
+        pointerItem.connect('toggled', (item, state) =>
+            this._settings.set_boolean('hide-pointer', state));
+        this.menu.addMenuItem(pointerItem);
+
+        // The keyboard shortcut and gsettings both write the same keys, so the
+        // menu follows them rather than owning the values.
+        this._settings.connectObject(
+            'changed::curtain-opacity', () => {
+                const value = sliderFromPercent(
+                    this._settings.get_int('curtain-opacity'));
+                if (Math.abs(this._slider.value - value) > 0.001)
+                    this._slider.value = value;
+            },
+            'changed::hide-pointer', () =>
+                pointerItem.setToggleState(
+                    this._settings.get_boolean('hide-pointer')),
+            this);
+
+        this.menu.connect('open-state-changed', (menu, isOpen) => {
+            if (!isOpen)
+                this._destroyPreview();
+        });
+    }
+
+    // Dragging the slider dims the screen behind the open menu. Without it the
+    // only way to judge a dim level is to blank, look, and unblank to adjust...
+    // which is a poor way to drive something you're meant to set by feel.
+    _showPreview(percent) {
+        if (!this._preview) {
+            this._preview = new St.Widget({
+                style_class: 'blank-screen-curtain',
+                reactive: false,
+                opacity: 0,
+            });
+            this._preview.set_position(0, 0);
+            this._preview.set_size(global.stage.width, global.stage.height);
+            Main.layoutManager.uiGroup.add_child(this._preview);
+        }
+
+        // Under the menu, so the slider stays legible on top of what it's
+        // describing. Non-reactive, and no grab of its own... this one is a
+        // picture of the curtain rather than the curtain.
+        Main.layoutManager.uiGroup.set_child_below_sibling(
+            this._preview, this.menu.actor);
+        this._preview.opacity = opacityFromPercent(percent);
+    }
+
+    _destroyPreview() {
+        this._preview?.destroy();
+        this._preview = null;
     }
 });
 
@@ -95,7 +222,8 @@ export default class BlankScreenExtension extends Extension {
         const wanted = this._settings.get_boolean('show-indicator');
 
         if (wanted && !this._indicator) {
-            this._indicator = new BlankIndicator(() => this.blank());
+            this._indicator = new BlankIndicator(
+                this._settings, () => this.blank());
             Main.panel.addToStatusArea(INDICATOR_ROLE, this._indicator);
         } else if (!wanted && this._indicator) {
             this._indicator.destroy();
@@ -164,7 +292,8 @@ export default class BlankScreenExtension extends Extension {
 
             const duration = this._settings.get_int('fade-duration');
             curtain.ease({
-                opacity: 255,
+                opacity: opacityFromPercent(
+                    this._settings.get_int('curtain-opacity')),
                 duration,
                 mode: Clutter.AnimationMode.EASE_OUT_QUAD,
                 onComplete: () => this._arm(),
