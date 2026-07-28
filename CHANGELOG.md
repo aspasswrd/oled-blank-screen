@@ -2,16 +2,14 @@
 
 ## Unreleased
 
-FEATURE: Initial implementation of the black curtain. A full-stage `St.Widget` covering every monitor, raised by a panel button or the `Super+Alt+B` shortcut, dismissed by any keypress, click, scroll, or pointer movement past a threshold. Input is held by a shell modal grab so the waking keystroke is consumed rather than leaking into the focused window.
+## 0.1.0
 
-FEATURE: The curtain can dim rather than black out, via a new `curtain-opacity` percentage. The panel button grows a right-click menu — blank now, a dim slider, a pointer-hiding switch — and dragging the slider dims the screen behind the open menu so the level can be set by eye. A left click on the button still blanks, unchanged. The range floors at 10 percent, because a fainter curtain still swallows every event and looks like a wedged session.
+FEATURE: The curtain. A full-stage `St.Widget` covering every monitor, raised by a panel button or the `Super+Alt+B` shortcut, dismissed by any keypress, click, scroll, or pointer movement past a threshold. Input is held by a shell modal grab so the waking keystroke is consumed rather than leaking into the focused window. If the grab can't be taken in full — an open menu, a drag in flight — the curtain declines to rise rather than covering a session it might not be able to uncover.
 
-FEATURE: Support for GNOME Shell 47 through 51 alongside 46. The two version-sensitive calls are picked by probing for the API rather than by reading the shell version: the modal grab check falls back from `get_seat_state()` to `is_revoked()` where the former was removed, and pointer hiding goes through `MetaCursorTracker` by whichever accessor and method the running shell has.
+FEATURE: Dimming, via `curtain-opacity` as a percentage. 100 is fully black; lower values dim rather than cover, for listening rooms and anywhere else the screen should get out of the way without the room going dark. The range floors at 10, because a fainter curtain still swallows every event and reads as a wedged session.
 
-FIX: Raising the curtain is wrapped in `try`/`catch`, so a failure anywhere in the setup tears the curtain down instead of leaving a modal grab that takes input away from the session with no way to dismiss it. On 50 and 51 the old `get_seat_state()` call would have thrown in exactly that window.
+FEATURE: A right-click menu on the panel button — blank now, a dim slider, and a switch for hiding the pointer. Dragging the slider dims the screen behind the open menu, so the level can be set by eye rather than by blanking and unblanking to check. A left click on the button still blanks.
 
-FEATURE: Pointer hiding works on shell 50 and 51, where `display.set_cursor()` no longer exists. The curtain sets its own `Clutter.CursorType.NONE` instead. Marking the pointer invisible through the cursor tracker is deliberately avoided at every version, because Clutter then treats the pointer as absent and stops delivering motion — which would cost the curtain its wake-on-movement.
+FEATURE: Six GSettings keys — the keyboard shortcut, whether the panel button appears, the dim level, the fade duration, the pointer movement threshold, and whether the mouse cursor is hidden while the curtain is up. The dim level and pointer hiding are also in the menu.
 
-FIX: The pointer is restored based on tracked state rather than a re-read of `hide-pointer`, so toggling the setting while the curtain is up can no longer strand a hidden cursor.
-
-FEATURE: Four GSettings knobs — the keyboard shortcut, whether the panel button appears, the fade duration, and the pointer movement threshold — plus a toggle for hiding the mouse cursor while the curtain is up.
+FEATURE: Runs on GNOME Shell 46 through 51, on X11 and Wayland. The version-sensitive calls are chosen by probing for the API rather than by reading the shell version: the modal grab check falls back from `get_seat_state()` to `is_revoked()` where the former was removed in 50, and the cursor is blanked with `display.set_cursor()` through 49 and `Clutter.CursorType.NONE` on the curtain from 50. Verified against live shells on 46 and 50.
