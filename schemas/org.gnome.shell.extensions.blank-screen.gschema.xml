@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.blank-screen"
+          path="/org/gnome/shell/extensions/blank-screen/">
+
+    <key name="blank-screen" type="as">
+      <default><![CDATA[['<Super><Alt>b']]]></default>
+      <summary>Blank the screen</summary>
+      <description>Keyboard shortcut that raises the black curtain.</description>
+    </key>
+
+    <key name="show-indicator" type="b">
+      <default>true</default>
+      <summary>Show the panel button</summary>
+      <description>Whether to place a button in the top panel that raises the curtain when clicked.</description>
+    </key>
+
+    <key name="fade-duration" type="i">
+      <range min="0" max="2000"/>
+      <default>250</default>
+      <summary>Fade duration in milliseconds</summary>
+      <description>How long the curtain takes to fade in. Input is ignored until the fade completes, which is what keeps the triggering keystroke or click from dismissing the curtain immediately.</description>
+    </key>
+
+    <key name="motion-threshold" type="i">
+      <range min="0" max="500"/>
+      <default>12</default>
+      <summary>Pointer movement threshold in pixels</summary>
+      <description>How far the pointer must travel from where it was armed before the curtain drops. Absorbs the jitter an optical mouse emits while sitting still.</description>
+    </key>
+
+    <key name="hide-pointer" type="b">
+      <default>true</default>
+      <summary>Hide the pointer</summary>
+      <description>Blank the mouse cursor while the curtain is up, so a stray arrow isn't left floating on black.</description>
+    </key>
+
+  </schema>
+</schemalist>

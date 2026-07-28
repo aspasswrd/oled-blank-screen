@@ -1,0 +1,5 @@
+# built from the .gschema.xml by glib-compile-schemas
+schemas/gschemas.compiled
+
+# packed bundles from `gnome-extensions pack`
+*.shell-extension.zip
