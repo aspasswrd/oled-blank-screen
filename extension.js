@@ -57,6 +57,7 @@ export default class BlankScreenExtension extends Extension {
         this._grab = null;
         this._armed = false;
         this._armedAt = null;
+        this._pointerHidden = false;
         this._monitorsChangedId = 0;
         this._shieldChangedId = 0;
 
@@ -117,17 +118,26 @@ export default class BlankScreenExtension extends Extension {
         Main.layoutManager.uiGroup.add_child(curtain);
         Main.layoutManager.uiGroup.set_child_above_sibling(curtain, null);
 
-        const grab = Main.pushModal(curtain, {
-            actionMode: Shell.ActionMode.SYSTEM_MODAL,
-        });
+        let grab = null;
+        try {
+            grab = Main.pushModal(curtain, {
+                actionMode: Shell.ActionMode.SYSTEM_MODAL,
+            });
 
-        // A partial grab means someone else already owns the pointer or
-        // keyboard (an open menu, a drag in flight). Better to decline than to
-        // put up a curtain we can't reliably take down.
-        if (!grab || grab.get_seat_state() !== Clutter.GrabState.ALL) {
+            // A partial grab means someone else already owns the pointer or
+            // keyboard (an open menu, a drag in flight). Better to decline than
+            // to put up a curtain we can't reliably take down.
+            if (!grab || !this._holdsWholeSeat(grab))
+                throw new Error('the shell would not hand over the whole seat');
+        } catch (e) {
+            // Nothing is wired up yet, so unwinding by hand is the whole
+            // cleanup. Getting this wrong leaves a modal grab on an actor that
+            // can't be dismissed, which wedges the session until you switch
+            // VTs... hence the belt and braces.
             if (grab)
                 Main.popModal(grab);
             curtain.destroy();
+            logError(e, 'blank-screen: declined to raise the curtain');
             return;
         }
 
@@ -136,27 +146,46 @@ export default class BlankScreenExtension extends Extension {
         this._armed = false;
         this._armedAt = null;
 
-        curtain.connect('event', (actor, event) => this._onEvent(event));
-        curtain.grab_key_focus();
+        try {
+            curtain.connect('event', (actor, event) => this._onEvent(event));
+            curtain.grab_key_focus();
 
-        this._monitorsChangedId = Main.layoutManager.connect(
-            'monitors-changed', () => this._sizeToStage(this._curtain));
+            this._monitorsChangedId = Main.layoutManager.connect(
+                'monitors-changed', () => this._sizeToStage(this._curtain));
 
-        // If the real screen shield comes up underneath us, get out of its way.
-        if (Main.screenShield) {
-            this._shieldChangedId = Main.screenShield.connect(
-                'active-changed', () => this._unblank(false));
+            // If the real screen shield comes up underneath us, get out of its
+            // way.
+            if (Main.screenShield) {
+                this._shieldChangedId = Main.screenShield.connect(
+                    'active-changed', () => this._unblank(false));
+            }
+
+            this._setPointerHidden(true);
+
+            const duration = this._settings.get_int('fade-duration');
+            curtain.ease({
+                opacity: 255,
+                duration,
+                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+                onComplete: () => this._arm(),
+            });
+        } catch (e) {
+            // Past this point _unblank() owns the teardown, and it has to run
+            // for the same reason the branch above does.
+            logError(e, 'blank-screen: could not raise the curtain');
+            this._unblank(false);
         }
+    }
 
-        this._setPointerHidden(true);
+    _holdsWholeSeat(grab) {
+        // get_seat_state() and ClutterGrabState were both dropped in GNOME 50.
+        // is_revoked() is the surviving way to ask whether someone else is
+        // holding the input, and it goes back to 46, so the feature check
+        // rather than the version is what picks the branch.
+        if (grab.get_seat_state)
+            return grab.get_seat_state() === Clutter.GrabState.ALL;
 
-        const duration = this._settings.get_int('fade-duration');
-        curtain.ease({
-            opacity: 255,
-            duration,
-            mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-            onComplete: () => this._arm(),
-        });
+        return !grab.is_revoked();
     }
 
     _sizeToStage(curtain) {
@@ -215,17 +244,38 @@ export default class BlankScreenExtension extends Extension {
         return (dx * dx) + (dy * dy) >= threshold * threshold;
     }
 
-    _setPointerHidden(hidden) {
-        if (!this._settings?.get_boolean('hide-pointer'))
+    _setPointerHidden(hidden, curtain = this._curtain) {
+        // Tracked as state rather than re-read from the setting, so toggling
+        // hide-pointer while the curtain is up can't lose the restore.
+        if (hidden === this._pointerHidden)
             return;
 
-        // The cursor enum has been renamed across shell versions, so treat this
-        // as cosmetic and never let it take the curtain down with it.
+        if (hidden && !this._settings?.get_boolean('hide-pointer'))
+            return;
+
+        // Both branches below blank the cursor *sprite*. Pointer visibility,
+        // which is the other obvious lever, is off limits at every version:
+        // mutter treats an invisible pointer as an absent one and stops handing
+        // motion to any actor, so hiding that way costs the wake-on-movement.
+        //
+        // Cosmetic either way, so it never gets to take the curtain down.
         try {
-            const cursor = hidden
-                ? (Meta.Cursor.BLANK ?? Meta.Cursor.NONE)
-                : (Meta.Cursor.DEFAULT ?? Meta.Cursor.DEFAULT_ARROW);
-            global.display.set_cursor(cursor);
+            if (global.display.set_cursor) {
+                // 46 through 49, a display-wide root cursor. BLANK was renamed
+                // out in 48, where NONE maps to the same blank images.
+                global.display.set_cursor(hidden
+                    ? (Meta.Cursor.BLANK ?? Meta.Cursor.NONE)
+                    : Meta.Cursor.DEFAULT);
+            } else if (curtain?.set_cursor_type && Clutter.CursorType) {
+                // 50 dropped that call and put the cursor on the actor instead,
+                // which suits us better anyway... it lives and dies with the
+                // curtain rather than being global state to put back.
+                curtain.set_cursor_type(hidden
+                    ? Clutter.CursorType.NONE
+                    : Clutter.CursorType.INHERIT);
+            }
+
+            this._pointerHidden = hidden;
         } catch (e) {
             logError(e, 'blank-screen: could not change the pointer');
         }
@@ -253,7 +303,9 @@ export default class BlankScreenExtension extends Extension {
             this._shieldChangedId = 0;
         }
 
-        this._setPointerHidden(false);
+        // Passed explicitly... _curtain is already null by here, and on 50 the
+        // cursor lives on the actor.
+        this._setPointerHidden(false, curtain);
 
         // Hand input back before the fade, so the session is live again the
         // instant the key lands rather than a fade-length later.

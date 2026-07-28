@@ -2,7 +2,7 @@
   "uuid": "blank-screen@quigley.com",
   "name": "Blank Screen",
   "description": "Covers every monitor with a black curtain until you move the mouse or press a key. Triggered from a panel button or a keyboard shortcut.",
-  "shell-version": ["46"],
+  "shell-version": ["46", "47", "48", "49", "50", "51"],
   "settings-schema": "org.gnome.shell.extensions.blank-screen",
   "url": "https://github.com/michaelquigley/gnome-blank-screen",
   "version": 1

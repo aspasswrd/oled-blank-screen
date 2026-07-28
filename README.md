@@ -2,7 +2,7 @@
 
 A GNOME Shell extension that drops a black curtain over every monitor until you move the mouse or press a key. No lock, no display power-off, no screensaver... just darkness that goes away the moment you touch anything.
 
-Built for GNOME Shell 46. Works on both X11 and Wayland, since it's built on shell APIs rather than on `xset`.
+Built for GNOME Shell 46 through 51. Works on both X11 and Wayland, since it's built on shell APIs rather than on `xset`.
 
 ## What it does
 
@@ -59,11 +59,19 @@ It doesn't suppress notifications or touch the idle timer. Banners are hidden be
 
 ## Notes on the implementation
 
-`Main.pushModal()` is checked for a full seat grab before the curtain commits. On X11 a modal grab can fail when another client already owns the pointer or keyboard — an open menu, a drag in flight. When that happens the extension declines to blank rather than putting up a curtain it might not be able to take down.
+`Main.pushModal()` is checked before the curtain commits. On X11 a modal grab can fail when another client already owns the pointer or keyboard — an open menu, a drag in flight. When that happens the extension declines to blank rather than putting up a curtain it might not be able to take down.
+
+How that check is spelled depends on the shell version. Through 49 it's `grab.get_seat_state() === Clutter.GrabState.ALL`; both that method and the enum were removed in 50, so from there it's `!grab.is_revoked()`, which is the weaker question — "is someone else holding the input right now" rather than "did I get all of the seat" — but it's what survives. The branch is picked by probing for the method, not by reading the version.
+
+Raising the curtain is wrapped in `try`/`catch` for the same reason the check exists. A modal grab left on an actor with no event handler takes keyboard and pointer away from the whole session with no way to dismiss it, so any failure at all has to unwind to a usable session.
 
 The curtain is a single `St.Widget` sized to `global.stage`, which under Mutter spans the union of all monitors. Non-rectangular monitor layouts leave gaps in that union, but those gaps aren't visible anyway. It re-sizes on `monitors-changed` in case a display is hot-plugged while it's up.
 
-The pointer-hiding call is wrapped in a `try`/`catch` on purpose. The `Meta.Cursor` enum members were renamed between shell versions, and hiding the cursor is cosmetic... it should never be able to take the curtain down with it.
+Hiding the pointer blanks the cursor *sprite*, and never touches pointer visibility. That distinction is the whole trick. `MetaCursorTracker` will happily hide the pointer for you — `set_pointer_visible(false)` through 48, a refcounted `inhibit_cursor_visibility()` from 49 — but both of those tell Clutter the pointer is gone, not just invisible. `clutter_stage_pick_and_update_device()` then stops picking an actor for it, motion events land nowhere, and the curtain loses its wake-on-movement. You get a black screen that only a keypress will clear. The tracker is the obvious API here and it is the wrong one.
+
+So the sprite gets blanked instead, by whichever call the running shell has. Through 49 that's `global.display.set_cursor()` with a blank cursor — `Meta.Cursor.BLANK` on 46 and 47, renamed out in 48 where `Meta.Cursor.NONE` maps to the same blank images. That call was removed in 50, which instead added `Clutter.Actor.set_cursor_type()`; the curtain sets its own cursor to `Clutter.CursorType.NONE`, which is a better fit anyway — it lives and dies with the actor rather than being global state to put back.
+
+It's wrapped in `try`/`catch` because hiding the cursor is cosmetic and should never be able to take the curtain down with it.
 
 ## License
 
