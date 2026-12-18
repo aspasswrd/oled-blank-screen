@@ -182,11 +182,12 @@ export default class BlankScreenExtension extends Extension {
         this._settings = this.getSettings();
         this._curtain = null;
         this._grab = null;
-        this._armed = false;
         this._armedAt = null;
         this._pointerHidden = false;
         this._monitorsChangedId = 0;
         this._shieldChangedId = 0;
+        this._idleMonitor = global.backend.get_core_idle_monitor();
+        this._idleWatchId = 0;
 
         Main.wm.addKeybinding(
             KEYBINDING,
@@ -197,14 +198,17 @@ export default class BlankScreenExtension extends Extension {
 
         this._indicatorChangedId = this._settings.connect(
             'changed::show-indicator', () => this._syncIndicator());
+        this._idleDelayChangedId = this._settings.connect(
+            'changed::idle-delay', () => this._syncIdleWatch());
         this._syncIndicator();
+        this._syncIdleWatch();
     }
 
     disable() {
-        // Tear the curtain down without animating... disable() can run during
-        // lock or shutdown, and leaving a modal grab behind would wedge the
-        // session.
-        this._unblank(false);
+        this._unblank();
+        this._removeIdleWatch();
+        this._settings.disconnect(this._idleDelayChangedId);
+        this._idleMonitor = null;
 
         Main.wm.removeKeybinding(KEYBINDING);
 
@@ -216,6 +220,25 @@ export default class BlankScreenExtension extends Extension {
         this._indicator?.destroy();
         this._indicator = null;
         this._settings = null;
+    }
+
+    _removeIdleWatch() {
+        if (this._idleWatchId) {
+            this._idleMonitor.remove_watch(this._idleWatchId);
+            this._idleWatchId = 0;
+        }
+    }
+
+    _syncIdleWatch() {
+        this._removeIdleWatch();
+        const delay = this._settings.get_uint('idle-delay');
+        if (delay === 0)
+            return;
+
+        this._idleWatchId = this._idleMonitor.add_idle_watch(delay * 1000, () => {
+            if (!Main.screenShield?.active)
+                this.blank(this._settings.get_int('idle-fade-duration'));
+        });
     }
 
     _syncIndicator() {
@@ -231,7 +254,7 @@ export default class BlankScreenExtension extends Extension {
         }
     }
 
-    blank() {
+    blank(duration = this._settings.get_int('fade-duration')) {
         if (this._curtain)
             return;
 
@@ -271,8 +294,6 @@ export default class BlankScreenExtension extends Extension {
 
         this._curtain = curtain;
         this._grab = grab;
-        this._armed = false;
-        this._armedAt = null;
 
         try {
             curtain.connect('event', (actor, event) => this._onEvent(event));
@@ -285,24 +306,24 @@ export default class BlankScreenExtension extends Extension {
             // way.
             if (Main.screenShield) {
                 this._shieldChangedId = Main.screenShield.connect(
-                    'active-changed', () => this._unblank(false));
+                    'active-changed', () => this._unblank());
             }
 
             this._setPointerHidden(true);
+            const [x, y] = global.get_pointer();
+            this._armedAt = {x, y};
 
-            const duration = this._settings.get_int('fade-duration');
             curtain.ease({
                 opacity: opacityFromPercent(
                     this._settings.get_int('curtain-opacity')),
                 duration,
                 mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-                onComplete: () => this._arm(),
             });
         } catch (e) {
             // Past this point _unblank() owns the teardown, and it has to run
             // for the same reason the branch above does.
             logError(e, 'blank-screen: could not raise the curtain');
-            this._unblank(false);
+            this._unblank();
         }
     }
 
@@ -325,32 +346,21 @@ export default class BlankScreenExtension extends Extension {
         curtain.set_size(global.stage.width, global.stage.height);
     }
 
-    _arm() {
-        if (!this._curtain)
-            return;
-
-        this._armed = true;
-
-        const [x, y] = global.get_pointer();
-        this._armedAt = {x, y};
-    }
-
     _onEvent(event) {
-        // Everything is swallowed, armed or not... a keystroke during the fade
-        // must not leak through to whatever window had focus.
+        // A press cancels even an in-progress fade. Ignore releases so the
+        // shortcut or panel click that raised the curtain doesn't dismiss it.
         switch (event.type()) {
         case Clutter.EventType.KEY_PRESS:
         case Clutter.EventType.BUTTON_PRESS:
         case Clutter.EventType.TOUCH_BEGIN:
         case Clutter.EventType.SCROLL:
-            if (this._armed)
-                this._unblank(true);
+            this._unblank();
             return Clutter.EVENT_STOP;
 
         case Clutter.EventType.MOTION:
         case Clutter.EventType.TOUCH_UPDATE:
-            if (this._armed && this._movedFarEnough(event))
-                this._unblank(true);
+            if (this._movedFarEnough(event))
+                this._unblank();
             return Clutter.EVENT_STOP;
 
         default:
@@ -410,7 +420,7 @@ export default class BlankScreenExtension extends Extension {
         }
     }
 
-    _unblank(animate) {
+    _unblank() {
         const curtain = this._curtain;
         const grab = this._grab;
 
@@ -419,7 +429,6 @@ export default class BlankScreenExtension extends Extension {
 
         this._curtain = null;
         this._grab = null;
-        this._armed = false;
         this._armedAt = null;
 
         if (this._monitorsChangedId) {
@@ -436,22 +445,9 @@ export default class BlankScreenExtension extends Extension {
         // cursor lives on the actor.
         this._setPointerHidden(false, curtain);
 
-        // Hand input back before the fade, so the session is live again the
-        // instant the key lands rather than a fade-length later.
         curtain.reactive = false;
         if (grab)
             Main.popModal(grab);
-
-        if (!animate) {
-            curtain.destroy();
-            return;
-        }
-
-        curtain.ease({
-            opacity: 0,
-            duration: this._settings.get_int('fade-duration'),
-            mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-            onComplete: () => curtain.destroy(),
-        });
+        curtain.destroy();
     }
 }

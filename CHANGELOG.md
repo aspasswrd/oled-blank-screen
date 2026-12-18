@@ -2,7 +2,11 @@
 
 ## Unreleased
 
-## 0.1.0
+- Start a configurable fade after five minutes of inactivity by default.
+- Match GNOME's ten-second fade for idle activation and use a 300-millisecond fade for manual activation.
+- Restore the desktop immediately when activity resumes, including during the fade.
+
+## Upstream Blank Screen 0.1.0
 
 FEATURE: The curtain. A full-stage `St.Widget` covering every monitor, raised by a panel button or the `Super+Alt+B` shortcut, dismissed by any keypress, click, scroll, or pointer movement past a threshold. Input is held by a shell modal grab so the waking keystroke is consumed rather than leaking into the focused window. If the grab can't be taken in full — an open menu, a drag in flight — the curtain declines to rise rather than covering a session it might not be able to uncover.
 

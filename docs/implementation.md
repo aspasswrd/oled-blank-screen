@@ -1,8 +1,6 @@
 # Notes on the implementation
 
-Why the code is shaped the way it is, and which shell versions forced which shape. Written against GNOME Shell 46 through 51, verified live on 46 and 50.
-
-Every version-sensitive call is chosen by probing for the API, never by reading the shell version out of `metadata.json`. Both of the checks below flip *inside* the tested range, so each branch has been exercised on a live shell.
+These notes describe the rendering and input code inherited from Blank Screen and the idle fade added in this fork. The fork has been tested on GNOME Shell 51 with Wayland.
 
 ## The modal grab
 
@@ -16,7 +14,11 @@ Raising the curtain is wrapped in `try`/`catch` for the same reason the check ex
 
 A single `St.Widget` sized to `global.stage`, which under Mutter spans the union of all monitors. Non-rectangular monitor layouts leave gaps in that union, but those gaps aren't visible anyway. It re-sizes on `monitors-changed` in case a display is hot-plugged while it's up.
 
-Input is swallowed whether the curtain is armed or not. `_armed` stays false until the fade-in completes, so the keystroke that raised the curtain can't immediately dismiss it — and if it propagated while un-armed, that keystroke would land in whatever window had focus.
+The curtain consumes input as soon as the fade begins. Presses and pointer motion past the configured threshold dismiss it immediately. Releases are consumed so that releasing the shortcut or mouse button used to raise the curtain leaves it in place.
+
+## Idle activation
+
+The extension registers an idle watch with Mutter's core idle monitor. On expiry it raises the curtain unless GNOME's screen shield is active. Changing the delay replaces the watch, and disabling the extension removes it. The idle fade uses the same duration and easing as GNOME Shell 51's idle screen shield.
 
 ## Hiding the pointer
 

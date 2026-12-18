@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <schemalist>
-  <schema id="org.gnome.shell.extensions.blank-screen"
-          path="/org/gnome/shell/extensions/blank-screen/">
+  <schema id="org.gnome.shell.extensions.blank-screen-idle"
+          path="/org/gnome/shell/extensions/blank-screen-idle/">
 
     <key name="blank-screen" type="as">
       <default><![CDATA[['<Super><Alt>b']]]></default>
@@ -17,9 +17,21 @@
 
     <key name="fade-duration" type="i">
       <range min="0" max="2000"/>
-      <default>250</default>
-      <summary>Fade duration in milliseconds</summary>
-      <description>How long the curtain takes to fade in. Input is ignored until the fade completes, which is what keeps the triggering keystroke or click from dismissing the curtain immediately.</description>
+      <default>300</default>
+      <summary>Manual fade duration in milliseconds</summary>
+    </key>
+
+    <key name="idle-delay" type="u">
+      <range min="0" max="86400"/>
+      <default>300</default>
+      <summary>Idle delay in seconds</summary>
+      <description>Set to zero to use manual activation only.</description>
+    </key>
+
+    <key name="idle-fade-duration" type="i">
+      <range min="0" max="30000"/>
+      <default>10000</default>
+      <summary>Idle fade duration in milliseconds</summary>
     </key>
 
     <key name="curtain-opacity" type="i">
