@@ -10,6 +10,7 @@
 - Note that the extension is especially useful for OLED monitors.
 - Rename the extension to OLED Blank Screen (`oled-blank-screen@aspasswrd`).
 - Use a smaller, tighter panel indicator button.
+- Add an optional white "OLED Blank Screen" label drifting like a DVD logo to avoid tripping OLED monitors' static-image protection, configurable from the panel menu and extension preferences.
 
 ## Upstream Blank Screen 0.1.0
 

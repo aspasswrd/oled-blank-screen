@@ -54,5 +54,11 @@
       <description>Blank the mouse cursor while the curtain is up, so a stray arrow isn't left floating on black.</description>
     </key>
 
+    <key name="moving-label" type="b">
+      <default>true</default>
+      <summary>Show moving label</summary>
+      <description>Show a white "OLED Blank Screen" label drifting across the curtain like a DVD logo, which keeps OLED monitors' static-image protection from engaging.</description>
+    </key>
+
   </schema>
 </schemalist>

@@ -23,7 +23,7 @@ gnome-extensions enable oled-blank-screen@aspasswrd
 
 The screen starts fading after five minutes of inactivity. The automatic fade takes ten seconds. Press **Super+Alt+B** or click the panel icon for a quick manual fade. Mouse movement, a key press, a click or scroll dismisses the overlay immediately, including while it is fading. The session stays unlocked.
 
-Right-click the icon to change the opacity or cursor visibility. For the timing, use the installed settings schema.
+Right-click the icon to change the opacity, cursor visibility or the moving label. The same options, plus timing and idle settings, are available in the extension preferences in Extension Manager. For the keyboard shortcut and raw values, use the installed settings schema.
 
 ```sh
 schema_dir="$HOME/.local/share/gnome-shell/extensions/oled-blank-screen@aspasswrd/schemas"
@@ -40,6 +40,7 @@ gsettings --schemadir "$schema_dir" list-recursively org.gnome.shell.extensions.
 | `curtain-opacity` | 100 (percent) |
 | `motion-threshold` | 12 pixels |
 | `hide-pointer` | `true` |
+| `moving-label` | `true` |
 
 ## License
 

@@ -7,6 +7,7 @@
 // Modified by aspasswrd in 2026.
 
 import Clutter from 'gi://Clutter';
+import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
@@ -25,6 +26,15 @@ const KEYBINDING = 'blank-screen';
 // swallows every event, and a screen that looks live but answers nothing reads
 // as a wedged session rather than as a setting you got wrong.
 const MIN_OPACITY = 10;
+
+const LABEL_TEXT = 'OLED Blank Screen';
+const LABEL_SPEED = 80;
+// Coprime odd ratios keep the component speeds constant while still landing
+// on the screen corners exactly. p,q >= 3 means a few wall bounces happen
+// before each corner instead of flying straight from corner to corner.
+const CORNER_TRACKS = [
+    [3, 5], [3, 7], [5, 7], [5, 3], [7, 5],
+];
 
 function opacityFromPercent(percent) {
     return Math.round(Math.max(percent, MIN_OPACITY) * 255 / 100);
@@ -166,6 +176,12 @@ class BlankIndicator extends PanelMenu.Button {
             this._settings.set_boolean('hide-pointer', state));
         this.menu.addMenuItem(pointerItem);
 
+        const labelItem = new PopupMenu.PopupSwitchMenuItem(
+            'Moving label', this._settings.get_boolean('moving-label'));
+        labelItem.connect('toggled', (item, state) =>
+            this._settings.set_boolean('moving-label', state));
+        this.menu.addMenuItem(labelItem);
+
         // The keyboard shortcut and gsettings both write the same keys, so the
         // menu follows them rather than owning the values.
         this._settings.connectObject(
@@ -190,6 +206,9 @@ class BlankIndicator extends PanelMenu.Button {
             'changed::hide-pointer', () =>
                 pointerItem.setToggleState(
                     this._settings.get_boolean('hide-pointer')),
+            'changed::moving-label', () =>
+                labelItem.setToggleState(
+                    this._settings.get_boolean('moving-label')),
             this);
 
         this.menu.connect('open-state-changed', (menu, isOpen) => {
@@ -269,10 +288,21 @@ export default class BlankScreenExtension extends Extension {
         this._pointerHidden = false;
         this._monitorsChangedId = 0;
         this._shieldChangedId = 0;
+        this._curtainLabel = null;
+        this._labelTimeline = null;
+        this._labelFrameId = 0;
+        this._labelX = 0;
+        this._labelY = 0;
+        this._labelVX = 0;
+        this._labelVY = 0;
+        this._labelWidth = 0;
+        this._labelHeight = 0;
+        this._labelLastTick = 0;
         this._indicator = null;
         this._indicatorChangedId = 0;
         this._idleDelayChangedId = 0;
         this._hidePointerChangedId = 0;
+        this._labelChangedId = 0;
         this._idleMonitor = global.backend.get_core_idle_monitor();
         this._idleWatchId = 0;
 
@@ -293,6 +323,11 @@ export default class BlankScreenExtension extends Extension {
                     this._setPointerHidden(
                         this._settings.get_boolean('hide-pointer'));
             });
+        this._labelChangedId = this._settings.connect(
+            'changed::moving-label', () => {
+                if (this._curtain)
+                    this._syncCurtainLabel();
+            });
         this._syncIndicator();
         this._syncIdleWatch();
     }
@@ -309,6 +344,11 @@ export default class BlankScreenExtension extends Extension {
         if (this._hidePointerChangedId) {
             this._settings.disconnect(this._hidePointerChangedId);
             this._hidePointerChangedId = 0;
+        }
+
+        if (this._labelChangedId) {
+            this._settings.disconnect(this._labelChangedId);
+            this._labelChangedId = 0;
         }
 
         if (this._indicatorChangedId) {
@@ -403,7 +443,7 @@ export default class BlankScreenExtension extends Extension {
             curtain.grab_key_focus();
 
             this._monitorsChangedId = Main.layoutManager.connect(
-                'monitors-changed', () => sizeToStage(this._curtain));
+                'monitors-changed', () => this._onCurtainMonitorsChanged());
 
             // If the real screen shield comes up underneath us, get out of its
             // way.
@@ -426,6 +466,8 @@ export default class BlankScreenExtension extends Extension {
                 duration,
                 mode: Clutter.AnimationMode.EASE_OUT_QUAD,
             });
+
+            this._syncCurtainLabel();
         } catch (e) {
             // Past this point _unblank() owns the teardown, and it has to run
             // for the same reason the branch above does.
@@ -525,6 +567,172 @@ export default class BlankScreenExtension extends Extension {
         }
     }
 
+    _onCurtainMonitorsChanged() {
+        sizeToStage(this._curtain);
+        this._relayoutCurtainLabel();
+    }
+
+    _measureCurtainLabel() {
+        if (!this._curtainLabel)
+            return;
+
+        const [, width] = this._curtainLabel.get_preferred_width(-1);
+        const [, height] = this._curtainLabel.get_preferred_height(width);
+        this._labelWidth = width;
+        this._labelHeight = height;
+    }
+
+    _relayoutCurtainLabel() {
+        if (!this._curtainLabel || !this._curtain)
+            return;
+
+        this._measureCurtainLabel();
+        this._resetCurtainLabelMotion();
+    }
+
+    _resetCurtainLabelMotion() {
+        this._measureCurtainLabel();
+
+        const maxX = Math.max(this._curtain.width - this._labelWidth, 0);
+        const maxY = Math.max(this._curtain.height - this._labelHeight, 0);
+        this._labelX = maxX / 2;
+        this._labelY = maxY / 2;
+
+        const suitableTracks = CORNER_TRACKS.filter(([p, q]) => {
+            const dx = p * maxX;
+            const dy = q * maxY;
+            return Math.min(dx, dy) >= 0.35 * Math.max(dx, dy);
+        });
+        const tracks = suitableTracks.length > 0
+            ? suitableTracks
+            : CORNER_TRACKS;
+        const [p, q] = tracks[Math.floor(Math.random() * tracks.length)];
+        const dx = p * maxX;
+        const dy = q * maxY;
+        const norm = Math.hypot(dx, dy);
+        const vx = norm > 0 ? LABEL_SPEED * dx / norm : 0;
+        const vy = norm > 0 ? LABEL_SPEED * dy / norm : 0;
+
+        this._labelVX = Math.random() < 0.5 ? -vx : vx;
+        this._labelVY = Math.random() < 0.5 ? -vy : vy;
+        this._labelLastTick = GLib.get_monotonic_time() / 1e6;
+        this._curtainLabel.set_position(this._labelX, this._labelY);
+    }
+
+    _startCurtainLabel(curtain) {
+        this._stopCurtainLabel();
+
+        const label = new St.Label({
+            text: LABEL_TEXT,
+            style_class: 'blank-screen-label',
+            reactive: false,
+            can_focus: false,
+        });
+        curtain.add_child(label);
+        this._curtainLabel = label;
+
+        this._resetCurtainLabelMotion();
+        this._labelTimeline = new Clutter.Timeline({
+            duration: 1000,
+            repeat_count: -1,
+            actor: curtain,
+        });
+        this._labelFrameId = this._labelTimeline.connect(
+            'new-frame', () => this._stepCurtainLabel());
+        this._labelTimeline.start();
+    }
+
+    _stopCurtainLabel() {
+        if (this._labelTimeline) {
+            if (this._labelFrameId) {
+                this._labelTimeline.disconnect(this._labelFrameId);
+                this._labelFrameId = 0;
+            }
+            this._labelTimeline.stop();
+            this._labelTimeline = null;
+        }
+
+        this._curtainLabel?.destroy();
+        this._curtainLabel = null;
+    }
+
+    _syncCurtainLabel() {
+        if (!this._curtain)
+            return;
+
+        const wanted = this._settings.get_boolean('moving-label');
+        if (wanted && !this._curtainLabel)
+            this._startCurtainLabel(this._curtain);
+        else if (!wanted && this._curtainLabel)
+            this._stopCurtainLabel();
+    }
+
+    _stepCurtainLabel() {
+        if (!this._curtainLabel || !this._curtain)
+            return;
+
+        const now = GLib.get_monotonic_time() / 1e6;
+        const dt = Math.min(Math.max(now - this._labelLastTick, 0), 0.1);
+        this._labelLastTick = now;
+
+        const maxX = Math.max(this._curtain.width - this._labelWidth, 0);
+        const maxY = Math.max(this._curtain.height - this._labelHeight, 0);
+
+        const stepX = Math.abs(this._labelVX) * dt;
+        const stepY = Math.abs(this._labelVY) * dt;
+
+        this._labelX += this._labelVX * dt;
+        this._labelY += this._labelVY * dt;
+
+        let hitX = false;
+        let hitY = false;
+
+        if (this._labelVX < 0 && this._labelX <= 0) {
+            this._labelX = 0;
+            hitX = true;
+        } else if (this._labelVX > 0 && this._labelX >= maxX) {
+            this._labelX = maxX;
+            hitX = true;
+        }
+
+        if (this._labelVY < 0 && this._labelY <= 0) {
+            this._labelY = 0;
+            hitY = true;
+        } else if (this._labelVY > 0 && this._labelY >= maxY) {
+            this._labelY = maxY;
+            hitY = true;
+        }
+
+        if (hitX && !hitY) {
+            if (this._labelVY < 0 && this._labelY <= stepY) {
+                this._labelY = 0;
+                hitY = true;
+            } else if (this._labelVY > 0 &&
+                this._labelY >= maxY - stepY) {
+                this._labelY = maxY;
+                hitY = true;
+            }
+        }
+
+        if (hitY && !hitX) {
+            if (this._labelVX < 0 && this._labelX <= stepX) {
+                this._labelX = 0;
+                hitX = true;
+            } else if (this._labelVX > 0 &&
+                this._labelX >= maxX - stepX) {
+                this._labelX = maxX;
+                hitX = true;
+            }
+        }
+
+        if (hitX)
+            this._labelVX = -this._labelVX;
+        if (hitY)
+            this._labelVY = -this._labelVY;
+
+        this._curtainLabel.set_position(this._labelX, this._labelY);
+    }
+
     _unblank() {
         const curtain = this._curtain;
         const grab = this._grab;
@@ -532,6 +740,7 @@ export default class BlankScreenExtension extends Extension {
         if (!curtain)
             return;
 
+        this._stopCurtainLabel();
         this._curtain = null;
         this._grab = null;
         this._armedAt = null;
