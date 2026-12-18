@@ -5,6 +5,8 @@
 - Start a configurable fade after five minutes of inactivity by default.
 - Match GNOME's ten-second fade for idle activation and use a 300-millisecond fade for manual activation.
 - Restore the desktop immediately when activity resumes, including during the fade.
+- Fix the dim preview remaining on screen when the menu is closed and the opacity is changed externally.
+- Write the dim setting on drag-end instead of on every motion event and ignore auto-repeated keys while the curtain is up.
 
 ## Upstream Blank Screen 0.1.0
 

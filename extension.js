@@ -33,6 +33,14 @@ function percentFromSlider(value) {
     return Math.round(MIN_OPACITY + (value * (100 - MIN_OPACITY)));
 }
 
+function sizeToStage(actor) {
+    if (!actor)
+        return;
+
+    actor.set_position(0, 0);
+    actor.set_size(global.stage.width, global.stage.height);
+}
+
 const BlankIndicator = GObject.registerClass(
 class BlankIndicator extends PanelMenu.Button {
     _init(settings, onActivate) {
@@ -44,6 +52,10 @@ class BlankIndicator extends PanelMenu.Button {
         this._settings = settings;
         this._onActivate = onActivate;
         this._preview = null;
+        this._previewMonitorsId = 0;
+        this._sliderDragging = false;
+        this._writingOpacity = false;
+        this._syncingSlider = false;
 
         this.add_child(new St.Icon({
             icon_name: 'view-conceal-symbolic',
@@ -51,6 +63,9 @@ class BlankIndicator extends PanelMenu.Button {
         }));
 
         this.connect('key-press-event', (actor, event) => {
+            if (event.get_flags() & Clutter.EventFlags.FLAG_REPEATED)
+                return Clutter.EVENT_STOP;
+
             const symbol = event.get_key_symbol();
             if (symbol !== Clutter.KEY_Return &&
                 symbol !== Clutter.KEY_KP_Enter &&
@@ -115,11 +130,28 @@ class BlankIndicator extends PanelMenu.Button {
         this.menu.addMenuItem(dimItem);
 
         this._slider.connect('notify::value', () => {
-            const percent = percentFromSlider(this._slider.value);
-            if (percent !== this._settings.get_int('curtain-opacity'))
-                this._settings.set_int('curtain-opacity', percent);
+            if (this._syncingSlider)
+                return;
 
+            const percent = percentFromSlider(this._slider.value);
+
+            // Write the setting on drag-end rather than on every motion event.
+            if (this._sliderDragging) {
+                this._showPreview(percent);
+                return;
+            }
+
+            this._setCurtainOpacity(percent);
             this._showPreview(percent);
+        });
+
+        this._slider.connect('drag-begin', () => {
+            this._sliderDragging = true;
+        });
+
+        this._slider.connect('drag-end', () => {
+            this._sliderDragging = false;
+            this._setCurtainOpacity(percentFromSlider(this._slider.value));
         });
 
         const pointerItem = new PopupMenu.PopupSwitchMenuItem(
@@ -132,10 +164,22 @@ class BlankIndicator extends PanelMenu.Button {
         // menu follows them rather than owning the values.
         this._settings.connectObject(
             'changed::curtain-opacity', () => {
-                const value = sliderFromPercent(
-                    this._settings.get_int('curtain-opacity'));
-                if (Math.abs(this._slider.value - value) > 0.001)
-                    this._slider.value = value;
+                // The slider itself owns the key while it is being dragged.
+                if (this._writingOpacity)
+                    return;
+
+                const percent = this._settings.get_int('curtain-opacity');
+                const value = sliderFromPercent(percent);
+                if (Math.abs(this._slider.value - value) > 0.001) {
+                    this._syncingSlider = true;
+                    try {
+                        this._slider.value = value;
+                    } finally {
+                        this._syncingSlider = false;
+                    }
+                }
+
+                this._showPreview(percent);
             },
             'changed::hide-pointer', () =>
                 pointerItem.setToggleState(
@@ -143,35 +187,68 @@ class BlankIndicator extends PanelMenu.Button {
             this);
 
         this.menu.connect('open-state-changed', (menu, isOpen) => {
-            if (!isOpen)
-                this._destroyPreview();
+            if (isOpen)
+                return;
+
+            // The slider can be mid-drag if the menu closes underneath it.
+            // Commit the value before tearing the preview down.
+            if (this._sliderDragging) {
+                this._sliderDragging = false;
+                this._setCurtainOpacity(
+                    percentFromSlider(this._slider.value));
+            }
+
+            this._destroyPreview();
         });
+    }
+
+    _setCurtainOpacity(percent) {
+        if (percent === this._settings.get_int('curtain-opacity'))
+            return;
+
+        this._writingOpacity = true;
+        try {
+            this._settings.set_int('curtain-opacity', percent);
+        } finally {
+            this._writingOpacity = false;
+        }
     }
 
     // Dragging the slider dims the screen behind the open menu. Without it the
     // only way to judge a dim level is to blank, look, and unblank to adjust...
     // which is a poor way to drive something you're meant to set by feel.
     _showPreview(percent) {
+        if (!this.menu.isOpen)
+            return;
+
         if (!this._preview) {
             this._preview = new St.Widget({
                 style_class: 'blank-screen-curtain',
                 reactive: false,
                 opacity: 0,
             });
-            this._preview.set_position(0, 0);
-            this._preview.set_size(global.stage.width, global.stage.height);
+            sizeToStage(this._preview);
             Main.layoutManager.uiGroup.add_child(this._preview);
+
+            // Under the menu, so the slider stays legible on top of what it's
+            // describing. Non-reactive, and no grab of its own... this one is a
+            // picture of the curtain rather than the curtain.
+            Main.layoutManager.uiGroup.set_child_below_sibling(
+                this._preview, this.menu.actor);
+
+            this._previewMonitorsId = Main.layoutManager.connect(
+                'monitors-changed', () => sizeToStage(this._preview));
         }
 
-        // Under the menu, so the slider stays legible on top of what it's
-        // describing. Non-reactive, and no grab of its own... this one is a
-        // picture of the curtain rather than the curtain.
-        Main.layoutManager.uiGroup.set_child_below_sibling(
-            this._preview, this.menu.actor);
         this._preview.opacity = opacityFromPercent(percent);
     }
 
     _destroyPreview() {
+        if (this._previewMonitorsId) {
+            Main.layoutManager.disconnect(this._previewMonitorsId);
+            this._previewMonitorsId = 0;
+        }
+
         this._preview?.destroy();
         this._preview = null;
     }
@@ -186,6 +263,10 @@ export default class BlankScreenExtension extends Extension {
         this._pointerHidden = false;
         this._monitorsChangedId = 0;
         this._shieldChangedId = 0;
+        this._indicator = null;
+        this._indicatorChangedId = 0;
+        this._idleDelayChangedId = 0;
+        this._hidePointerChangedId = 0;
         this._idleMonitor = global.backend.get_core_idle_monitor();
         this._idleWatchId = 0;
 
@@ -200,6 +281,12 @@ export default class BlankScreenExtension extends Extension {
             'changed::show-indicator', () => this._syncIndicator());
         this._idleDelayChangedId = this._settings.connect(
             'changed::idle-delay', () => this._syncIdleWatch());
+        this._hidePointerChangedId = this._settings.connect(
+            'changed::hide-pointer', () => {
+                if (this._curtain)
+                    this._setPointerHidden(
+                        this._settings.get_boolean('hide-pointer'));
+            });
         this._syncIndicator();
         this._syncIdleWatch();
     }
@@ -207,15 +294,25 @@ export default class BlankScreenExtension extends Extension {
     disable() {
         this._unblank();
         this._removeIdleWatch();
-        this._settings.disconnect(this._idleDelayChangedId);
-        this._idleMonitor = null;
 
-        Main.wm.removeKeybinding(KEYBINDING);
+        if (this._idleDelayChangedId) {
+            this._settings.disconnect(this._idleDelayChangedId);
+            this._idleDelayChangedId = 0;
+        }
+
+        if (this._hidePointerChangedId) {
+            this._settings.disconnect(this._hidePointerChangedId);
+            this._hidePointerChangedId = 0;
+        }
 
         if (this._indicatorChangedId) {
             this._settings.disconnect(this._indicatorChangedId);
             this._indicatorChangedId = 0;
         }
+
+        this._idleMonitor = null;
+
+        Main.wm.removeKeybinding(KEYBINDING);
 
         this._indicator?.destroy();
         this._indicator = null;
@@ -264,7 +361,7 @@ export default class BlankScreenExtension extends Extension {
             can_focus: true,
             opacity: 0,
         });
-        this._sizeToStage(curtain);
+        sizeToStage(curtain);
 
         Main.layoutManager.uiGroup.add_child(curtain);
         Main.layoutManager.uiGroup.set_child_above_sibling(curtain, null);
@@ -300,7 +397,7 @@ export default class BlankScreenExtension extends Extension {
             curtain.grab_key_focus();
 
             this._monitorsChangedId = Main.layoutManager.connect(
-                'monitors-changed', () => this._sizeToStage(this._curtain));
+                'monitors-changed', () => sizeToStage(this._curtain));
 
             // If the real screen shield comes up underneath us, get out of its
             // way.
@@ -311,7 +408,11 @@ export default class BlankScreenExtension extends Extension {
 
             this._setPointerHidden(true);
             const [x, y] = global.get_pointer();
-            this._armedAt = {x, y};
+            this._armedAt = {
+                x,
+                y,
+                threshold: this._settings.get_int('motion-threshold'),
+            };
 
             curtain.ease({
                 opacity: opacityFromPercent(
@@ -338,19 +439,17 @@ export default class BlankScreenExtension extends Extension {
         return !grab.is_revoked();
     }
 
-    _sizeToStage(curtain) {
-        if (!curtain)
-            return;
-
-        curtain.set_position(0, 0);
-        curtain.set_size(global.stage.width, global.stage.height);
-    }
-
     _onEvent(event) {
         // A press cancels even an in-progress fade. Ignore releases so the
-        // shortcut or panel click that raised the curtain doesn't dismiss it.
+        // shortcut or panel click that raised the curtain doesn't dismiss it,
+        // and ignore auto-repeat so holding the shortcut doesn't either.
         switch (event.type()) {
         case Clutter.EventType.KEY_PRESS:
+            if (event.get_flags() & Clutter.EventFlags.FLAG_REPEATED)
+                return Clutter.EVENT_STOP;
+            this._unblank();
+            return Clutter.EVENT_STOP;
+
         case Clutter.EventType.BUTTON_PRESS:
         case Clutter.EventType.TOUCH_BEGIN:
         case Clutter.EventType.SCROLL:
@@ -372,13 +471,13 @@ export default class BlankScreenExtension extends Extension {
         if (!this._armedAt)
             return true;
 
-        const threshold = this._settings.get_int('motion-threshold');
+        const {x: armedX, y: armedY, threshold} = this._armedAt;
         if (threshold === 0)
             return true;
 
         const [x, y] = event.get_coords();
-        const dx = x - this._armedAt.x;
-        const dy = y - this._armedAt.y;
+        const dx = x - armedX;
+        const dy = y - armedY;
 
         return (dx * dx) + (dy * dy) >= threshold * threshold;
     }
@@ -437,7 +536,7 @@ export default class BlankScreenExtension extends Extension {
         }
 
         if (this._shieldChangedId) {
-            Main.screenShield.disconnect(this._shieldChangedId);
+            Main.screenShield?.disconnect(this._shieldChangedId);
             this._shieldChangedId = 0;
         }
 
@@ -445,9 +544,14 @@ export default class BlankScreenExtension extends Extension {
         // cursor lives on the actor.
         this._setPointerHidden(false, curtain);
 
-        curtain.reactive = false;
-        if (grab)
-            Main.popModal(grab);
-        curtain.destroy();
+        try {
+            curtain.reactive = false;
+            if (grab)
+                Main.popModal(grab);
+        } catch (e) {
+            logError(e, 'blank-screen: could not tear down the curtain cleanly');
+        } finally {
+            curtain.destroy();
+        }
     }
 }

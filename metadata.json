@@ -2,7 +2,7 @@
   "uuid": "blank-screen-idle@aspasswrd",
   "name": "Blank Screen with Idle Fade",
   "description": "Fades to black after inactivity or a shortcut while keeping the display signal active.",
-  "shell-version": ["51"],
+  "shell-version": ["46", "47", "48", "49", "50", "51"],
   "settings-schema": "org.gnome.shell.extensions.blank-screen-idle",
   "url": "https://github.com/aspasswrd/gnome-blank-screen-idle",
   "version-name": "0.1.0"

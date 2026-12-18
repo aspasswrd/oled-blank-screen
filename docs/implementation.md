@@ -14,11 +14,11 @@ Raising the curtain is wrapped in `try`/`catch` for the same reason the check ex
 
 A single `St.Widget` sized to `global.stage`, which under Mutter spans the union of all monitors. Non-rectangular monitor layouts leave gaps in that union, but those gaps aren't visible anyway. It re-sizes on `monitors-changed` in case a display is hot-plugged while it's up.
 
-The curtain consumes input as soon as the fade begins. Presses and pointer motion past the configured threshold dismiss it immediately. Releases are consumed so that releasing the shortcut or mouse button used to raise the curtain leaves it in place.
+The curtain consumes input as soon as the fade begins. Presses and pointer motion past the configured threshold dismiss it immediately. Releases are consumed so that releasing the shortcut or mouse button used to raise the curtain leaves it in place, and auto-repeated key presses are ignored so holding the shortcut doesn't dismiss it either.
 
 ## Idle activation
 
-The extension registers an idle watch with Mutter's core idle monitor. On expiry it raises the curtain unless GNOME's screen shield is active. Changing the delay replaces the watch, and disabling the extension removes it. The idle fade uses the same duration and easing as GNOME Shell 51's idle screen shield.
+The extension registers an idle watch with Mutter's core idle monitor. On expiry it raises the curtain unless GNOME's screen shield is active. The watch is inhibitable by default, so applications that inhibit session idle time also hold it off. Changing the delay replaces the watch, and disabling the extension removes it. The idle fade uses the same duration and easing as GNOME Shell 51's idle screen shield.
 
 ## Hiding the pointer
 

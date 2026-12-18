@@ -2,7 +2,7 @@
 
 A fork of [Blank Screen](https://github.com/michaelquigley/gnome-blank-screen) for GNOME Shell. The extension covers the desktop with black and keeps the display signal active, including audio carried over DisplayPort or HDMI.
 
-Tested on GNOME Shell 51 with Wayland.
+Supports GNOME Shell 46 through 51; tested on GNOME Shell 51 with Wayland.
 
 ## Install
 
@@ -32,10 +32,14 @@ gsettings --schemadir "$schema_dir" list-recursively org.gnome.shell.extensions.
 
 | Key | Default |
 | --- | --- |
+| `blank-screen` | `['<Super><Alt>b']` |
+| `show-indicator` | `true` |
+| `fade-duration` | 300 milliseconds for manual activation |
 | `idle-delay` | 300 seconds. Set to 0 for manual activation only. |
 | `idle-fade-duration` | 10000 milliseconds |
-| `fade-duration` | 300 milliseconds for manual activation |
+| `curtain-opacity` | 100 (percent) |
 | `motion-threshold` | 12 pixels |
+| `hide-pointer` | `true` |
 
 ## License
 
