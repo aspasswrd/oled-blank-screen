@@ -8,6 +8,7 @@
 - Fix the dim preview remaining on screen when the menu is closed and the opacity is changed externally.
 - Write the dim setting on drag-end instead of on every motion event and ignore auto-repeated keys while the curtain is up.
 - Note that the extension is especially useful for OLED monitors.
+- Rename the extension to OLED Blank Screen (`oled-blank-screen@aspasswrd`).
 
 ## Upstream Blank Screen 0.1.0
 

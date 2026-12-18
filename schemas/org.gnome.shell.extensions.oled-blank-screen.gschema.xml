@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <schemalist>
-  <schema id="org.gnome.shell.extensions.blank-screen-idle"
-          path="/org/gnome/shell/extensions/blank-screen-idle/">
+  <schema id="org.gnome.shell.extensions.oled-blank-screen"
+          path="/org/gnome/shell/extensions/oled-blank-screen/">
 
     <key name="blank-screen" type="as">
       <default><![CDATA[['<Super><Alt>b']]]></default>

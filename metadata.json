@@ -1,9 +1,9 @@
 {
-  "uuid": "blank-screen-idle@aspasswrd",
-  "name": "Blank Screen with Idle Fade",
-  "description": "Fades to black after inactivity or a shortcut while keeping the display signal active. Especially useful for OLED monitors, where a black screen helps reduce burn-in risk; less useful on regular monitors.",
+  "uuid": "oled-blank-screen@aspasswrd",
+  "name": "OLED Blank Screen",
+  "description": "Fades to black after inactivity or a shortcut while keeping the display signal active. Especially useful for OLED monitors, where a black screen helps reduce burn-in risk; less useful on regular monitors.\n\nA fork of Blank Screen by Michael Quigley.",
   "shell-version": ["46", "47", "48", "49", "50", "51"],
-  "settings-schema": "org.gnome.shell.extensions.blank-screen-idle",
-  "url": "https://github.com/aspasswrd/gnome-blank-screen-idle",
+  "settings-schema": "org.gnome.shell.extensions.oled-blank-screen",
+  "url": "https://github.com/aspasswrd/oled-blank-screen",
   "version-name": "0.2.0"
 }
