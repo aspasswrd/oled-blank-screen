@@ -1,3 +1,14 @@
 .blank-screen-curtain {
     background-color: black;
 }
+
+#panel .panel-button.blank-screen-indicator {
+    -natural-hpadding: 8px;
+    -minimum-hpadding: 6px;
+}
+
+#panel .panel-button.blank-screen-indicator .system-status-icon {
+    icon-size: 14px;
+    padding: 0;
+    margin: 0;
+}

@@ -52,7 +52,8 @@ class BlankIndicator extends PanelMenu.Button {
         // third argument is dontCreateMenu, so the base class doesn't wire a
         // menu to a plain click... the menu below is attached by hand and lives
         // on the secondary button, leaving a left click to raise the curtain.
-        super._init(0.0, 'Blank Screen', true);
+        super._init(0.0, 'OLED Blank Screen', true);
+        this.add_style_class_name('blank-screen-indicator');
 
         this._settings = settings;
         this._onActivate = onActivate;
