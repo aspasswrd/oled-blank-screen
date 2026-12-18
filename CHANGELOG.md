@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+- Add an optional white "OLED Blank Screen" label drifting like a DVD logo to avoid tripping OLED monitors' static-image protection, configurable from the panel menu and extension preferences.
+- Add an extension preferences window for toggles, timing, motion threshold and curtain opacity.
+
 ## 0.2.0
 
 - Start a configurable fade after five minutes of inactivity by default.
@@ -10,7 +15,6 @@
 - Note that the extension is especially useful for OLED monitors.
 - Rename the extension to OLED Blank Screen (`oled-blank-screen@aspasswrd`).
 - Use a smaller, tighter panel indicator button.
-- Add an optional white "OLED Blank Screen" label drifting like a DVD logo to avoid tripping OLED monitors' static-image protection, configurable from the panel menu and extension preferences.
 
 ## Upstream Blank Screen 0.1.0
 
