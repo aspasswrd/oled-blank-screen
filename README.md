@@ -1,6 +1,6 @@
 # Blank Screen with Idle Fade
 
-A fork of [Blank Screen](https://github.com/michaelquigley/gnome-blank-screen) for GNOME Shell. The extension covers the desktop with black and keeps the display signal active, including audio carried over DisplayPort or HDMI.
+A fork of [Blank Screen](https://github.com/michaelquigley/gnome-blank-screen) for GNOME Shell. The extension covers the desktop with black and keeps the display signal active, including audio carried over DisplayPort or HDMI. It is especially useful for OLED monitors, where a black screen helps reduce burn-in risk; on regular monitors the benefit is more limited.
 
 Supports GNOME Shell 46 through 51; tested on GNOME Shell 51 with Wayland.
 
