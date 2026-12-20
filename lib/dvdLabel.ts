@@ -13,10 +13,22 @@ const LABEL_SPEED = 80;
 // before each corner instead of flying straight from corner to corner.
 const CORNER_TRACKS = [
     [3, 5], [3, 7], [5, 7], [5, 3], [7, 5],
-];
+] as const;
 
 export class DvdLabel {
-    constructor(curtain) {
+    private _curtain: St.Widget | null;
+    private _actor: St.Label | null;
+    private _width = 0;
+    private _height = 0;
+    private _x = 0;
+    private _y = 0;
+    private _vx = 0;
+    private _vy = 0;
+    private _lastTick = 0;
+    private _timeline: Clutter.Timeline | null = null;
+    private _frameId = 0;
+
+    constructor(curtain: St.Widget) {
         this._curtain = curtain;
         this._actor = new St.Label({
             text: LABEL_TEXT,
@@ -25,16 +37,6 @@ export class DvdLabel {
             can_focus: false,
         });
         curtain.add_child(this._actor);
-
-        this._width = 0;
-        this._height = 0;
-        this._x = 0;
-        this._y = 0;
-        this._vx = 0;
-        this._vy = 0;
-        this._lastTick = 0;
-        this._timeline = null;
-        this._frameId = 0;
 
         this._resetMotion();
         this._timeline = new Clutter.Timeline({
@@ -47,14 +49,11 @@ export class DvdLabel {
         this._timeline.start();
     }
 
-    relayout() {
-        if (!this._actor || !this._curtain)
-            return;
-
+    relayout(): void {
         this._resetMotion();
     }
 
-    destroy() {
+    destroy(): void {
         if (this._timeline) {
             if (this._frameId) {
                 this._timeline.disconnect(this._frameId);
@@ -72,15 +71,14 @@ export class DvdLabel {
         this._curtain = null;
     }
 
-    _measure() {
+    private _resetMotion(): void {
+        if (!this._actor || !this._curtain)
+            return;
+
         const [, width] = this._actor.get_preferred_width(-1);
         const [, height] = this._actor.get_preferred_height(width);
         this._width = width;
         this._height = height;
-    }
-
-    _resetMotion() {
-        this._measure();
 
         const maxX = Math.max(this._curtain.width - this._width, 0);
         const maxY = Math.max(this._curtain.height - this._height, 0);
@@ -108,7 +106,7 @@ export class DvdLabel {
         this._actor.set_position(this._x, this._y);
     }
 
-    _step() {
+    private _step(): void {
         if (!this._actor || !this._curtain)
             return;
 

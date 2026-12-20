@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 import Clutter from 'gi://Clutter';
+import type Gio from 'gi://Gio';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
@@ -12,18 +13,27 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {DvdLabel} from './dvdLabel.js';
 import {opacityFromPercent, sizeToStage} from './utils.js';
 
+type PointerOrigin = {x: number; y: number; threshold: number};
+
+type LegacyGrab = Clutter.Grab & {get_seat_state?: () => number};
+type LegacyDisplay = Meta.Display & {set_cursor?: (cursor: number) => void};
+type LegacyCursor = {DEFAULT: number; BLANK?: number; NONE?: number};
+
 export class Curtain {
-    constructor(settings) {
+    private _settings: Gio.Settings | null;
+    private _widget: St.Widget | null = null;
+    private _grab: Clutter.Grab | null = null;
+    private _armedAt: PointerOrigin | null = null;
+    private _pointerHidden = false;
+    private _label: DvdLabel | null = null;
+
+    constructor(settings: Gio.Settings) {
         this._settings = settings;
-        this._widget = null;
-        this._grab = null;
-        this._armedAt = null;
-        this._pointerHidden = false;
-        this._label = null;
     }
 
-    blank(duration = this._settings.get_int('fade-duration')) {
-        if (this._widget)
+    blank(duration?: number): void {
+        const settings = this._settings;
+        if (this._widget || !settings)
             return;
 
         const widget = new St.Widget({
@@ -37,7 +47,7 @@ export class Curtain {
         Main.layoutManager.uiGroup.add_child(widget);
         Main.layoutManager.uiGroup.set_child_above_sibling(widget, null);
 
-        let grab = null;
+        let grab: Clutter.Grab | null = null;
         try {
             grab = Main.pushModal(widget, {
                 actionMode: Shell.ActionMode.SYSTEM_MODAL,
@@ -52,7 +62,7 @@ export class Curtain {
             if (grab)
                 Main.popModal(grab);
             widget.destroy();
-            logError(e, 'blank-screen: declined to raise the curtain');
+            console.error('blank-screen: declined to raise the curtain', e);
             return;
         }
 
@@ -61,7 +71,7 @@ export class Curtain {
 
         try {
             widget.connectObject('event',
-                (actor, event) => this._onEvent(event), widget);
+                (_actor: Clutter.Actor, event: Clutter.Event) => this._onEvent(event), widget);
             widget.grab_key_focus();
 
             Main.layoutManager.connectObject('monitors-changed',
@@ -77,30 +87,30 @@ export class Curtain {
             this._armedAt = {
                 x,
                 y,
-                threshold: this._settings.get_int('motion-threshold'),
+                threshold: settings.get_int('motion-threshold'),
             };
 
             widget.ease({
                 opacity: opacityFromPercent(
-                    this._settings.get_int('curtain-opacity')),
-                duration,
+                    settings.get_int('curtain-opacity')),
+                duration: duration ?? settings.get_int('fade-duration'),
                 mode: Clutter.AnimationMode.EASE_OUT_QUAD,
             });
 
             this.syncLabel();
         } catch (e) {
-            logError(e, 'blank-screen: could not raise the curtain');
+            console.error('blank-screen: could not raise the curtain', e);
             this._unblank();
         }
     }
 
-    syncPointerVisibility() {
-        if (this._widget)
+    syncPointerVisibility(): void {
+        if (this._widget && this._settings)
             this._setPointerHidden(this._settings.get_boolean('hide-pointer'));
     }
 
-    syncLabel() {
-        if (!this._widget)
+    syncLabel(): void {
+        if (!this._widget || !this._settings)
             return;
 
         const wanted = this._settings.get_boolean('moving-label');
@@ -110,36 +120,37 @@ export class Curtain {
             this._stopLabel();
     }
 
-    destroy() {
+    destroy(): void {
         this._unblank();
         this._stopLabel();
         this._settings = null;
     }
 
-    _stopLabel() {
-        if (this._label) {
-            this._label.destroy();
-            this._label = null;
-        }
+    private _stopLabel(): void {
+        const label = this._label;
+        this._label = null;
+        label?.destroy();
     }
 
-    _onMonitorsChanged() {
+    private _onMonitorsChanged(): void {
         sizeToStage(this._widget);
         if (this._label)
             this._label.relayout();
     }
 
-    _holdsWholeSeat(grab) {
+    private _holdsWholeSeat(grab: LegacyGrab): boolean {
         // get_seat_state() and ClutterGrabState were both dropped in GNOME 50.
         // is_revoked() survives back to 46, so probe for the API rather than
         // reading the shell version.
-        if (grab.get_seat_state)
-            return grab.get_seat_state() === Clutter.GrabState.ALL;
+        if (grab.get_seat_state) {
+            const {GrabState} = Clutter as typeof Clutter & {GrabState: {ALL: number}};
+            return grab.get_seat_state() === GrabState.ALL;
+        }
 
         return !grab.is_revoked();
     }
 
-    _onEvent(event) {
+    private _onEvent(event: Clutter.Event): boolean {
         // A press cancels even an in-progress fade. Ignore releases so the
         // shortcut or panel click that raised the curtain doesn't dismiss it,
         // and ignore auto-repeat so holding the shortcut doesn't either.
@@ -171,7 +182,7 @@ export class Curtain {
         }
     }
 
-    _movedFarEnough(event) {
+    private _movedFarEnough(event: Clutter.Event): boolean {
         if (!this._armedAt)
             return true;
 
@@ -186,7 +197,7 @@ export class Curtain {
         return (dx * dx) + (dy * dy) >= threshold * threshold;
     }
 
-    _setPointerHidden(hidden, widget = this._widget) {
+    private _setPointerHidden(hidden: boolean, widget = this._widget): void {
         // Tracked as state rather than re-read from the setting, so toggling
         // hide-pointer while the curtain is up can't lose the restore.
         if (hidden === this._pointerHidden)
@@ -199,12 +210,15 @@ export class Curtain {
         // off limits: mutter treats an invisible pointer as an absent one and
         // stops delivering motion, so hiding that way costs wake-on-movement.
         try {
-            if (global.display.set_cursor) {
+            const display: LegacyDisplay = global.display;
+            if (display.set_cursor) {
                 // 46 through 49, a display-wide root cursor. BLANK was renamed
                 // out in 48, where NONE maps to the same blank images.
-                global.display.set_cursor(hidden
-                    ? (Meta.Cursor.BLANK ?? Meta.Cursor.NONE)
-                    : Meta.Cursor.DEFAULT);
+                const {BLANK, NONE, DEFAULT} = Meta.Cursor as unknown as LegacyCursor;
+                const cursor = hidden ? BLANK ?? NONE : DEFAULT;
+                if (cursor === undefined)
+                    return;
+                display.set_cursor(cursor);
             } else if (widget?.set_cursor_type && Clutter.CursorType) {
                 // 50 put the cursor on the actor instead, which lives and dies
                 // with the curtain rather than being global state to restore.
@@ -215,32 +229,37 @@ export class Curtain {
 
             this._pointerHidden = hidden;
         } catch (e) {
-            logError(e, 'blank-screen: could not change the pointer');
+            console.error('blank-screen: could not change the pointer', e);
         }
     }
 
-    _unblank() {
+    private _unblank(): void {
         const widget = this._widget;
         const grab = this._grab;
 
         if (!widget)
             return;
 
-        this._stopLabel();
         this._widget = null;
         this._grab = null;
         this._armedAt = null;
 
-        // Passed explicitly... _widget is already null by here, and on 50 the
-        // cursor lives on the actor.
-        this._setPointerHidden(false, widget);
+        try {
+            this._stopLabel();
+        } catch (e) {
+            console.error('blank-screen: could not stop the moving label', e);
+        }
 
         try {
-            widget.reactive = false;
-            if (grab)
-                Main.popModal(grab);
+            try {
+                this._setPointerHidden(false, widget);
+                widget.reactive = false;
+            } finally {
+                if (grab)
+                    Main.popModal(grab);
+            }
         } catch (e) {
-            logError(e, 'blank-screen: could not tear down the curtain cleanly');
+            console.error('blank-screen: could not tear down the curtain cleanly', e);
         } finally {
             widget.destroy();
         }

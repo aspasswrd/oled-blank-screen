@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "lib": ["ES2022"],
+    "types": [
+      "@girs/gnome-shell/ambient",
+      "@girs/gnome-shell/extensions/global",
+      "@girs/gjs",
+      "@girs/gjs/dom"
+    ],
+    "rootDir": ".",
+    "outDir": "build",
+    "strict": true,
+    "noImplicitOverride": true,
+    "noEmitOnError": true,
+    "skipLibCheck": true,
+    "verbatimModuleSyntax": true
+  },
+  "include": ["extension.ts", "prefs.ts", "lib/**/*.ts"]
+}

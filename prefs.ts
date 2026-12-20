@@ -7,7 +7,8 @@ import Gtk from 'gi://Gtk';
 
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
-function addSwitchRow(group, settings, key, title, subtitle) {
+function addSwitchRow(group: Adw.PreferencesGroup, settings: Gio.Settings,
+    key: string, title: string, subtitle: string): void {
     const row = new Adw.ActionRow({title, subtitle});
     const toggle = new Gtk.Switch({
         valign: Gtk.Align.CENTER,
@@ -19,8 +20,9 @@ function addSwitchRow(group, settings, key, title, subtitle) {
     group.add(row);
 }
 
-function addSpinRow(window, group, settings, key, type, title, subtitle,
-    lower, upper, step) {
+function addSpinRow(window: Adw.PreferencesWindow, group: Adw.PreferencesGroup,
+    settings: Gio.Settings, key: string, type: 'i' | 'u', title: string,
+    subtitle: string, lower: number, upper: number, step: number): void {
     const row = new Adw.ActionRow({title, subtitle});
     const spin = new Gtk.SpinButton({
         adjustment: new Gtk.Adjustment({
@@ -37,7 +39,7 @@ function addSpinRow(window, group, settings, key, type, title, subtitle,
     const read = () => type === 'u'
         ? settings.get_uint(key)
         : settings.get_int(key);
-    const write = value => type === 'u'
+    const write = (value: number) => type === 'u'
         ? settings.set_uint(key, value)
         : settings.set_int(key, value);
 
@@ -49,7 +51,10 @@ function addSpinRow(window, group, settings, key, type, title, subtitle,
         if (spin.get_value_as_int() !== value)
             spin.set_value(value);
     });
-    window.connect('close-request', () => settings.disconnect(changedId));
+    window.connect('close-request', () => {
+        settings.disconnect(changedId);
+        return false;
+    });
 
     row.add_suffix(spin);
     row.set_activatable_widget(spin);
@@ -57,7 +62,7 @@ function addSpinRow(window, group, settings, key, type, title, subtitle,
 }
 
 export default class OledBlankScreenPreferences extends ExtensionPreferences {
-    fillPreferencesWindow(window) {
+    override async fillPreferencesWindow(window: Adw.PreferencesWindow): Promise<void> {
         const settings = this.getSettings();
         window.set_default_size(600, 900);
 

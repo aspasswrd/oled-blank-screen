@@ -6,10 +6,13 @@ Supports GNOME Shell 46 through 51; tested on GNOME Shell 51 with Wayland.
 
 ## Install
 
+Building from source requires Node.js with npm and the GNOME Extensions CLI.
+
 ```sh
 git clone https://github.com/aspasswrd/oled-blank-screen.git
 cd oled-blank-screen
-gnome-extensions pack --force --extra-source=lib .
+npm ci
+npm run pack-extension
 gnome-extensions install --force oled-blank-screen@aspasswrd.shell-extension.zip
 ```
 
@@ -41,6 +44,13 @@ gsettings --schemadir "$schema_dir" list-recursively org.gnome.shell.extensions.
 | `motion-threshold` | 12 pixels |
 | `hide-pointer` | `true` |
 | `moving-label` | `true` |
+
+## Development
+
+Edit the TypeScript sources in the repository root and in `lib/`. Run
+`npm run check` to check types and `npm run build` to compile the extension
+and copy its runtime assets to `build/`. The extension ZIP contains the
+compiled JavaScript, stylesheet, metadata, and settings schema.
 
 ## License
 

@@ -3,3 +3,7 @@ schemas/gschemas.compiled
 
 # packed bundles from `gnome-extensions pack`
 *.shell-extension.zip
+
+# TypeScript dependencies and generated extension
+/node_modules/
+/build/
