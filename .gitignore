@@ -5,8 +5,8 @@ schemas/gschemas.compiled
 *.shell-extension.zip
 
 # TypeScript dependencies and generated extension
-/node_modules/
-/build/
+/node_modules
+/build
 
 # Local environment for Shexli
-/.venv-shexli/
+/.venv-shexli
