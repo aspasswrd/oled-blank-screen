@@ -12,6 +12,11 @@ export function opacityFromPercent(percent: number): number {
     return Math.round(Math.max(percent, MIN_OPACITY) * 255 / 100);
 }
 
+export function logCaughtError(error: unknown, message: string): void {
+    const exception = error instanceof Error ? error : new Error(String(error));
+    logError(exception, message);
+}
+
 export function sizeToStage(actor: Clutter.Actor | null): void {
     if (!actor)
         return;

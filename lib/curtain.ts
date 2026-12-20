@@ -11,7 +11,7 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {DvdLabel} from './dvdLabel.js';
-import {opacityFromPercent, sizeToStage} from './utils.js';
+import {logCaughtError, opacityFromPercent, sizeToStage} from './utils.js';
 
 type PointerOrigin = {x: number; y: number; threshold: number};
 
@@ -62,7 +62,7 @@ export class Curtain {
             if (grab)
                 Main.popModal(grab);
             widget.destroy();
-            console.error('blank-screen: declined to raise the curtain', e);
+            logCaughtError(e, 'blank-screen: declined to raise the curtain');
             return;
         }
 
@@ -99,7 +99,7 @@ export class Curtain {
 
             this.syncLabel();
         } catch (e) {
-            console.error('blank-screen: could not raise the curtain', e);
+            logCaughtError(e, 'blank-screen: could not raise the curtain');
             this._unblank();
         }
     }
@@ -211,13 +211,12 @@ export class Curtain {
         // stops delivering motion, so hiding that way costs wake-on-movement.
         try {
             const display: LegacyDisplay = global.display;
-            if (display.set_cursor) {
-                // 46 through 49, a display-wide root cursor. BLANK was renamed
-                // out in 48, where NONE maps to the same blank images.
-                const {BLANK, NONE, DEFAULT} = Meta.Cursor as unknown as LegacyCursor;
-                const cursor = hidden ? BLANK ?? NONE : DEFAULT;
-                if (cursor === undefined)
-                    return;
+            // 46 through 49, a display-wide root cursor. BLANK was renamed
+            // out in 48, where NONE maps to the same blank images.
+            const {BLANK, NONE, DEFAULT} = Meta.Cursor as unknown as LegacyCursor;
+            const cursor = hidden ? BLANK ?? NONE : DEFAULT;
+
+            if (display.set_cursor && cursor !== undefined) {
                 display.set_cursor(cursor);
             } else if (widget?.set_cursor_type && Clutter.CursorType) {
                 // 50 put the cursor on the actor instead, which lives and dies
@@ -225,11 +224,15 @@ export class Curtain {
                 widget.set_cursor_type(hidden
                     ? Clutter.CursorType.NONE
                     : Clutter.CursorType.INHERIT);
+            } else {
+                logCaughtError(new Error('no usable cursor API'),
+                    'blank-screen: could not change the pointer');
+                return;
             }
 
             this._pointerHidden = hidden;
         } catch (e) {
-            console.error('blank-screen: could not change the pointer', e);
+            logCaughtError(e, 'blank-screen: could not change the pointer');
         }
     }
 
@@ -247,7 +250,7 @@ export class Curtain {
         try {
             this._stopLabel();
         } catch (e) {
-            console.error('blank-screen: could not stop the moving label', e);
+            logCaughtError(e, 'blank-screen: could not stop the moving label');
         }
 
         try {
@@ -259,7 +262,7 @@ export class Curtain {
                     Main.popModal(grab);
             }
         } catch (e) {
-            console.error('blank-screen: could not tear down the curtain cleanly', e);
+            logCaughtError(e, 'blank-screen: could not tear down the curtain cleanly');
         } finally {
             widget.destroy();
         }

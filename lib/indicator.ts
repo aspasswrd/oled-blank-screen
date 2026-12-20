@@ -106,7 +106,10 @@ export class BlankIndicator extends PanelMenu.Button {
         this._clickGesture?.set_enabled(false);
 
         const blankItem = new PopupMenu.PopupMenuItem('Blank now');
-        blankItem.connect('activate', () => this._onActivate());
+        blankItem.connect('activate', () => {
+            this.menu.close();
+            this._onActivate();
+        });
         this.menu.addMenuItem(blankItem);
 
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
@@ -161,12 +164,10 @@ export class BlankIndicator extends PanelMenu.Button {
             this._settings.set_boolean('moving-label', state));
         this.menu.addMenuItem(labelItem);
 
-        // The keyboard shortcut and gsettings both write the same keys, so the
-        // menu follows them rather than owning the values.
+        // Follow changes made through preferences or gsettings.
         this._settings.connectObject(
             'changed::curtain-opacity', () => {
-                // The slider itself owns the key while it is being dragged.
-                if (this._writingOpacity)
+                if (this._writingOpacity || this._sliderDragging)
                     return;
 
                 const percent = this._settings.get_int('curtain-opacity');
