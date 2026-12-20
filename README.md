@@ -52,6 +52,22 @@ Edit the TypeScript sources in the repository root and in `lib/`. Run
 and copy its runtime assets to `build/`. The extension ZIP contains the
 compiled JavaScript, stylesheet, metadata, and settings schema.
 
+### Pre-commit checks
+
+After `npm ci`, install Shexli with Python 3.12 or newer and enable the
+versioned Git hook in your checkout:
+
+```sh
+python3 -m venv .venv-shexli
+.venv-shexli/bin/python -m pip install -r .githooks/requirements.txt
+git config --local core.hooksPath .githooks
+```
+
+The hook checks staged whitespace, checks TypeScript and the GSettings schema,
+and runs Shexli on a fresh extension ZIP built from the staged files. Shexli
+warnings are reported, and errors block the commit. The Shexli dependency pins
+an upstream revision that recognizes GNOME Shell 51.
+
 ## License
 
 GPL-2.0-or-later. See [LICENSE](LICENSE). The original Blank Screen extension was written by Michael Quigley.

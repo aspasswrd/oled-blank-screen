@@ -1,0 +1,1 @@
+shexli @ git+https://gitlab.gnome.org/Infrastructure/extensions-web.git@6eb6c127bccf02dfb61f3593bc4a8340de113d03#subdirectory=shexli

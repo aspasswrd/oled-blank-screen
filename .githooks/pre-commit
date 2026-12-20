@@ -1,0 +1,27 @@
+#!/bin/sh
+set -eu
+
+git diff --cached --check
+
+if [ ! -x .venv-shexli/bin/shexli ]; then
+    printf '%s\n' 'Install Shexli with the setup commands in README.md.' >&2
+    exit 1
+fi
+
+repo=$(pwd)
+snapshot=$(mktemp -d)
+package_dir=$(mktemp -d)
+trap 'rm -rf -- "$snapshot" "$package_dir"' 0
+trap 'exit 1' HUP INT TERM
+
+# Build exactly what is staged rather than the working tree.
+git checkout-index --all --prefix="$snapshot/"
+ln -s "$repo/node_modules" "$snapshot/node_modules"
+ln -s "$repo/.venv-shexli" "$snapshot/.venv-shexli"
+cd "$snapshot"
+
+npm run check
+glib-compile-schemas --strict --dry-run schemas
+npm run pack-extension -- --out-dir "$package_dir"
+.venv-shexli/bin/shexli --format json "$package_dir"/*.shell-extension.zip > "$package_dir/shexli.json"
+.venv-shexli/bin/python "$repo/.githooks/check-shexli.py" < "$package_dir/shexli.json"

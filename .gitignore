@@ -7,3 +7,6 @@ schemas/gschemas.compiled
 # TypeScript dependencies and generated extension
 /node_modules/
 /build/
+
+# Local environment for Shexli
+/.venv-shexli/
