@@ -5,5 +5,5 @@
   "shell-version": ["46", "47", "48", "49", "50", "51"],
   "settings-schema": "org.gnome.shell.extensions.oled-blank-screen",
   "url": "https://github.com/aspasswrd/oled-blank-screen",
-  "version-name": "0.3.1"
+  "version-name": "0.3.2"
 }

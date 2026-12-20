@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2
+
+- Propagate pointer enter/leave events from the curtain to avoid Clutter warnings.
+- Close the panel menu on a repeated secondary click instead of reopening it.
+
 ## 0.3.1
 
 - Split the implementation into smaller modules to keep the extension entry point small.
