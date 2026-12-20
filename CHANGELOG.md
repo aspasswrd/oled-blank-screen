@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1
+
+- Split the implementation into smaller modules to keep the extension entry point small.
+- Clean up object lifecycles and signal connections with `connectObject()`.
+
 ## 0.3.0
 
 - Add an optional white "OLED Blank Screen" label drifting like a DVD logo to avoid tripping OLED monitors' static-image protection, configurable from the panel menu and extension preferences.

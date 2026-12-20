@@ -9,7 +9,7 @@ Supports GNOME Shell 46 through 51; tested on GNOME Shell 51 with Wayland.
 ```sh
 git clone https://github.com/aspasswrd/oled-blank-screen.git
 cd oled-blank-screen
-gnome-extensions pack --force .
+gnome-extensions pack --force --extra-source=lib .
 gnome-extensions install --force oled-blank-screen@aspasswrd.shell-extension.zip
 ```
 
