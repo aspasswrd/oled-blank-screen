@@ -64,7 +64,7 @@ function addSpinRow(window: Adw.PreferencesWindow, group: Adw.PreferencesGroup,
 export default class OledBlankScreenPreferences extends ExtensionPreferences {
     override async fillPreferencesWindow(window: Adw.PreferencesWindow): Promise<void> {
         const settings = this.getSettings();
-        window.set_default_size(600, 900);
+        window.set_default_size(600, 680);
 
         const page = new Adw.PreferencesPage();
         window.add(page);
