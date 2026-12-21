@@ -44,6 +44,8 @@ gsettings --schemadir "$schema_dir" list-recursively org.gnome.shell.extensions.
 | `motion-threshold` | 12 pixels |
 | `hide-pointer` | `true` |
 | `moving-label` | `true` |
+| `shade-pulse` | `false` |
+| `shade-pulse-interval` | 60 seconds |
 
 ## Development
 

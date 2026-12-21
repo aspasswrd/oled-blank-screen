@@ -164,6 +164,12 @@ export class BlankIndicator extends PanelMenu.Button {
             this._settings.set_boolean('moving-label', state));
         this.menu.addMenuItem(labelItem);
 
+        const pulseItem = new PopupMenu.PopupSwitchMenuItem(
+            'Near-black pulse', this._settings.get_boolean('shade-pulse'));
+        pulseItem.connect('toggled', (_item, state: boolean) =>
+            this._settings.set_boolean('shade-pulse', state));
+        this.menu.addMenuItem(pulseItem);
+
         // Follow changes made through preferences or gsettings.
         this._settings.connectObject(
             'changed::curtain-opacity', () => {
@@ -189,6 +195,9 @@ export class BlankIndicator extends PanelMenu.Button {
             'changed::moving-label', () =>
                 labelItem.setToggleState(
                     this._settings.get_boolean('moving-label')),
+            'changed::shade-pulse', () =>
+                pulseItem.setToggleState(
+                    this._settings.get_boolean('shade-pulse')),
             this);
 
         this.menu.connectObject('open-state-changed', (_menu: PopupMenu.PopupMenu, isOpen: boolean) => {

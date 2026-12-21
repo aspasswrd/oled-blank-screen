@@ -64,7 +64,7 @@ function addSpinRow(window: Adw.PreferencesWindow, group: Adw.PreferencesGroup,
 export default class OledBlankScreenPreferences extends ExtensionPreferences {
     override async fillPreferencesWindow(window: Adw.PreferencesWindow): Promise<void> {
         const settings = this.getSettings();
-        window.set_default_size(600, 680);
+        window.set_default_size(600, 780);
 
         const page = new Adw.PreferencesPage();
         window.add(page);
@@ -74,6 +74,8 @@ export default class OledBlankScreenPreferences extends ExtensionPreferences {
 
         addSwitchRow(general, settings, 'moving-label', 'Moving label',
             'Drift a white label like a DVD logo to keep OLED static-image protection from engaging');
+        addSwitchRow(general, settings, 'shade-pulse', 'Near-black pulse',
+            'Briefly lift the curtain to #010101 at intervals to keep OLED static-image protection from engaging');
         addSwitchRow(general, settings, 'hide-pointer', 'Hide pointer',
             'Blank the mouse cursor while the curtain is up');
         addSwitchRow(general, settings, 'show-indicator', 'Show panel indicator',
@@ -94,6 +96,9 @@ export default class OledBlankScreenPreferences extends ExtensionPreferences {
         addSpinRow(window, timing, settings, 'motion-threshold', 'i',
             'Pointer motion threshold', 'Pixels the pointer must move before the curtain dismisses',
             0, 500, 1);
+        addSpinRow(window, timing, settings, 'shade-pulse-interval', 'u',
+            'Near-black pulse interval', 'Seconds between brief pulses to #010101',
+            5, 3600, 5);
 
         const appearance = new Adw.PreferencesGroup({title: 'Appearance'});
         page.add(appearance);

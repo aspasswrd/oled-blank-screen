@@ -27,6 +27,8 @@ export default class OledBlankScreenExtension extends Extension {
     private _idleDelayChangedId = 0;
     private _hidePointerChangedId = 0;
     private _labelChangedId = 0;
+    private _shadePulseChangedId = 0;
+    private _shadePulseIntervalChangedId = 0;
     private _idleMonitor: Meta.IdleMonitor | null = null;
     private _idleWatchId = 0;
 
@@ -53,6 +55,14 @@ export default class OledBlankScreenExtension extends Extension {
         this._labelChangedId = this._settings.connect(
             'changed::moving-label', () => {
                 this._curtain?.syncLabel();
+            });
+        this._shadePulseChangedId = this._settings.connect(
+            'changed::shade-pulse', () => {
+                this._curtain?.syncShadePulse();
+            });
+        this._shadePulseIntervalChangedId = this._settings.connect(
+            'changed::shade-pulse-interval', () => {
+                this._curtain?.syncShadePulse();
             });
 
         this._syncIndicator();
@@ -82,6 +92,16 @@ export default class OledBlankScreenExtension extends Extension {
         if (this._labelChangedId) {
             this._settings?.disconnect(this._labelChangedId);
             this._labelChangedId = 0;
+        }
+
+        if (this._shadePulseChangedId) {
+            this._settings?.disconnect(this._shadePulseChangedId);
+            this._shadePulseChangedId = 0;
+        }
+
+        if (this._shadePulseIntervalChangedId) {
+            this._settings?.disconnect(this._shadePulseIntervalChangedId);
+            this._shadePulseIntervalChangedId = 0;
         }
 
         this._idleMonitor = null;

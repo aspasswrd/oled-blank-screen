@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 import Clutter from 'gi://Clutter';
+import GLib from 'gi://GLib';
 import type Gio from 'gi://Gio';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
@@ -12,6 +13,9 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {DvdLabel} from './dvdLabel.js';
 import {logCaughtError, opacityFromPercent, sizeToStage} from './utils.js';
+
+const SHADE_PULSE_COLOR = '#010101';
+const SHADE_PULSE_DURATION_MS = 1000;
 
 type PointerOrigin = {x: number; y: number; threshold: number};
 
@@ -26,6 +30,8 @@ export class Curtain {
     private _armedAt: PointerOrigin | null = null;
     private _pointerHidden = false;
     private _label: DvdLabel | null = null;
+    private _shadePulseIntervalId = 0;
+    private _shadePulseRestoreId = 0;
 
     constructor(settings: Gio.Settings) {
         this._settings = settings;
@@ -98,6 +104,7 @@ export class Curtain {
             });
 
             this.syncLabel();
+            this.syncShadePulse();
         } catch (e) {
             logCaughtError(e, 'blank-screen: could not raise the curtain');
             this._unblank();
@@ -120,10 +127,57 @@ export class Curtain {
             this._stopLabel();
     }
 
+    syncShadePulse(): void {
+        this._stopShadePulse();
+        const settings = this._settings;
+        if (!this._widget || !settings ||
+            !settings.get_boolean('shade-pulse'))
+            return;
+
+        const interval = settings.get_uint('shade-pulse-interval');
+        this._shadePulseIntervalId = GLib.timeout_add_seconds(
+            GLib.PRIORITY_DEFAULT, Math.max(interval, 1), () => {
+                this._pulseShade();
+                return GLib.SOURCE_CONTINUE;
+            });
+    }
+
     destroy(): void {
         this._unblank();
         this._stopLabel();
+        this._stopShadePulse();
         this._settings = null;
+    }
+
+    private _pulseShade(): void {
+        const widget = this._widget;
+        if (!widget)
+            return;
+
+        if (this._shadePulseRestoreId) {
+            GLib.source_remove(this._shadePulseRestoreId);
+            this._shadePulseRestoreId = 0;
+        }
+
+        widget.set_style(`background-color: ${SHADE_PULSE_COLOR};`);
+        this._shadePulseRestoreId = GLib.timeout_add(
+            GLib.PRIORITY_DEFAULT, SHADE_PULSE_DURATION_MS, () => {
+                this._shadePulseRestoreId = 0;
+                this._widget?.set_style(null);
+                return GLib.SOURCE_REMOVE;
+            });
+    }
+
+    private _stopShadePulse(): void {
+        if (this._shadePulseIntervalId) {
+            GLib.source_remove(this._shadePulseIntervalId);
+            this._shadePulseIntervalId = 0;
+        }
+        if (this._shadePulseRestoreId) {
+            GLib.source_remove(this._shadePulseRestoreId);
+            this._shadePulseRestoreId = 0;
+        }
+        this._widget?.set_style(null);
     }
 
     private _stopLabel(): void {
@@ -243,6 +297,7 @@ export class Curtain {
         if (!widget)
             return;
 
+        this._stopShadePulse();
         this._widget = null;
         this._grab = null;
         this._armedAt = null;
