@@ -61,14 +61,14 @@
     </key>
 
     <key name="shade-pulse" type="b">
-      <default>false</default>
+      <default>true</default>
       <summary>Pulse near-black shade</summary>
       <description>Periodically lift the pure black curtain to #010101 for a moment, then return to black, to keep OLED monitors' static-image protection from engaging.</description>
     </key>
 
     <key name="shade-pulse-interval" type="u">
       <range min="5" max="3600"/>
-      <default>60</default>
+      <default>300</default>
       <summary>Shade pulse interval in seconds</summary>
     </key>
 
