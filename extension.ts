@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Michael Quigley
 // SPDX-FileCopyrightText: 2026 aspasswrd
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 //
 // A fork of Blank Screen by Michael Quigley:
 // https://github.com/michaelquigley/gnome-blank-screen

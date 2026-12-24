@@ -72,4 +72,4 @@ an upstream revision that recognizes GNOME Shell 51.
 
 ## License
 
-GPL-2.0-or-later. See [LICENSE](LICENSE). The original Blank Screen extension was written by Michael Quigley.
+GPL-3.0-or-later. See [LICENSE](LICENSE). The original Blank Screen extension was written by Michael Quigley.
