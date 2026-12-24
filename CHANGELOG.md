@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0
+
+- Add a near-black shade pulse mode that briefly lifts the black curtain to `#010101` every five minutes by default to keep OLED static-image protection from engaging.
+- Make the pulse interval configurable from the panel menu and preferences.
+- Rewrite the extension in TypeScript and build the package with npm.
+- Add pre-commit checks for types, GSettings schema, and Shexli findings.
+- Close the panel menu before activating “Blank now”.
+- Ignore external opacity changes while dragging the dim slider.
+- Harden cursor restoration and error reporting.
+- Reduce the preferences window height.
+- Relicense the project under GPL-3.0-or-later.
+
 ## 0.3.2
 
 - Propagate pointer enter/leave events from the curtain to avoid Clutter warnings.
